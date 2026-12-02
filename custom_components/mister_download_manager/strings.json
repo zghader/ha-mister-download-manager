@@ -1,0 +1,67 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to Mister Download Manager",
+        "description": "Enter your MDM Remote Control URL (for example https://10.0.1.11:8463) and either a one-time 8-digit pairing code (from `misterdownloadmanager-cli pair` or Options → Remote → Pair a device) OR an existing Bearer token.",
+        "data": {
+          "url": "MDM Remote Control URL",
+          "pair_code": "8-digit Pairing Code (recommended)",
+          "token": "Bearer Token (optional if pairing with code)",
+          "device_name": "Device name shown in MDM",
+          "verify_ssl": "Verify SSL certificate (keep off for MDM's self-signed cert)"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Re-pair with Mister Download Manager",
+        "description": "The stored token for {url} was rejected or unpaired in MDM. Enter a fresh 8-digit pairing code (from `misterdownloadmanager-cli pair`) or a valid Bearer token.",
+        "data": {
+          "pair_code": "8-digit Pairing Code",
+          "token": "Bearer Token (optional)"
+        }
+      }
+    },
+    "error": {
+      "missing_credentials": "Enter either an 8-digit pairing code or an existing Bearer token.",
+      "wrong_code": "Wrong pairing code. Check the code shown by MDM and try again.",
+      "no_code": "MDM has no active pairing code. Run `misterdownloadmanager-cli pair` or click Pair a device in MDM first.",
+      "too_soon": "Too many pairing attempts. Wait a moment and try again.",
+      "pairing_failed": "Pairing failed. Check MDM logs and try again.",
+      "invalid_auth": "Authentication failed (token invalid or unpaired in MDM).",
+      "unknown_host": "MDM refused the Host header. Use your server's local IP address (e.g. https://10.0.1.11:8463) or add the hostname to MDM_REMOTE_HOSTS.",
+      "cannot_connect": "Unable to reach MDM. Check the URL, port (default 8463), and that Remote Control is enabled.",
+      "unknown": "Unexpected error communicating with MDM."
+    },
+    "abort": {
+      "already_configured": "This Mister Download Manager server is already configured.",
+      "reauth_successful": "Re-paired with Mister Download Manager successfully."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Mister Download Manager Options",
+        "data": {
+          "active_interval": "Refresh interval while downloading (seconds)",
+          "idle_interval": "Refresh interval when idle (seconds)",
+          "verify_ssl": "Verify SSL certificate"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "download_speed": { "name": "Download speed" },
+      "active_downloads": { "name": "Active downloads" },
+      "queued_downloads": { "name": "Queued downloads" },
+      "stopped_downloads": { "name": "Paused downloads" },
+      "completed_downloads": { "name": "Completed downloads" },
+      "error_downloads": { "name": "Failed downloads" },
+      "free_space": { "name": "Free disk space" }
+    },
+    "button": {
+      "pause_all": { "name": "Pause all downloads" },
+      "resume_all": { "name": "Resume all downloads" }
+    }
+  }
+}

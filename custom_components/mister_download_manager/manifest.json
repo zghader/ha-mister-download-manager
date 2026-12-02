@@ -1,0 +1,13 @@
+{
+  "domain": "mister_download_manager",
+  "name": "Mister Download Manager",
+  "codeowners": ["@ziadghader"],
+  "config_flow": true,
+  "dependencies": ["http", "frontend"],
+  "documentation": "https://github.com/anefzaoui/misterdownloadmanager/blob/main/docs/remote-control.md",
+  "integration_type": "service",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/anefzaoui/misterdownloadmanager/issues",
+  "requirements": [],
+  "version": "1.0.0"
+}

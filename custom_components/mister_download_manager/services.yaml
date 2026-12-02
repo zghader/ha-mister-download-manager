@@ -1,0 +1,166 @@
+add_download:
+  name: Add download
+  description: Add an HTTP/HTTPS/FTP URL, video page URL, or magnet link to Mister Download Manager.
+  fields:
+    url:
+      name: URL or magnet link
+      description: The download URL or magnet:? URI to add.
+      required: true
+      example: "https://example.com/file.iso"
+      selector:
+        text:
+    category:
+      name: Category
+      description: Optional MDM category key (leave blank for automatic category).
+      required: false
+      example: "Video"
+      selector:
+        text:
+    queue:
+      name: Queue
+      description: Optional MDM queue name (only used when start is false).
+      required: false
+      example: "Main queue"
+      selector:
+        text:
+    start:
+      name: Start immediately
+      description: Start downloading right away (true) or leave waiting in queue (false).
+      required: false
+      default: true
+      selector:
+        boolean:
+    entry_id:
+      name: Server entry ID
+      description: Optional config entry ID if you have multiple MDM servers.
+      required: false
+      selector:
+        text:
+
+add_torrent:
+  name: Add torrent file
+  description: Add a .torrent file to Mister Download Manager (from base64 or an allowlisted file path).
+  fields:
+    torrent_base64:
+      name: Torrent (Base64)
+      description: Base64-encoded contents of a .torrent file.
+      required: false
+      selector:
+        text:
+    file_path:
+      name: File path
+      description: Path to a .torrent file inside Home Assistant's allowlist_external_dirs.
+      required: false
+      example: "/config/downloads/linux.torrent"
+      selector:
+        text:
+    category:
+      name: Category
+      description: Optional MDM category key.
+      required: false
+      selector:
+        text:
+    queue:
+      name: Queue
+      description: Optional MDM queue name.
+      required: false
+      selector:
+        text:
+    start:
+      name: Start immediately
+      description: Start downloading immediately.
+      required: false
+      default: true
+      selector:
+        boolean:
+    entry_id:
+      name: Server entry ID
+      description: Optional config entry ID if you have multiple MDM servers.
+      required: false
+      selector:
+        text:
+
+pause_download:
+  name: Pause download(s)
+  description: Pause specific downloads by ID, or leave IDs empty to pause all active downloads.
+  fields:
+    ids:
+      name: Download IDs
+      description: List of numeric MDM download IDs (leave empty to pause all active).
+      required: false
+      example: [12, 15]
+      selector:
+        object:
+    entry_id:
+      name: Server entry ID
+      description: Optional config entry ID if you have multiple MDM servers.
+      required: false
+      selector:
+        text:
+
+resume_download:
+  name: Resume download(s)
+  description: Start or resume specific downloads by ID, or leave IDs empty to resume all paused/queued downloads.
+  fields:
+    ids:
+      name: Download IDs
+      description: List of numeric MDM download IDs (leave empty to resume all stopped/queued).
+      required: false
+      example: [12]
+      selector:
+        object:
+    entry_id:
+      name: Server entry ID
+      description: Optional config entry ID if you have multiple MDM servers.
+      required: false
+      selector:
+        text:
+
+remove_download:
+  name: Remove download(s)
+  description: Remove downloads from the MDM list (optionally deleting the files on disk).
+  fields:
+    ids:
+      name: Download IDs
+      description: List of numeric MDM download IDs to remove.
+      required: true
+      example: [12]
+      selector:
+        object:
+    delete_file:
+      name: Delete files on disk
+      description: Also delete the downloaded file(s) from the server.
+      required: false
+      default: false
+      selector:
+        boolean:
+    entry_id:
+      name: Server entry ID
+      description: Optional config entry ID if you have multiple MDM servers.
+      required: false
+      selector:
+        text:
+
+set_queue:
+  name: Start or stop queue
+  description: Start or stop a named queue in Mister Download Manager.
+  fields:
+    name:
+      name: Queue name
+      description: Name of the MDM queue (e.g. "Main queue").
+      required: true
+      example: "Main queue"
+      selector:
+        text:
+    start:
+      name: Running
+      description: True to start the queue, false to stop it.
+      required: true
+      selector:
+        boolean:
+    entry_id:
+      name: Server entry ID
+      description: Optional config entry ID if you have multiple MDM servers.
+      required: false
+      selector:
+        text:
