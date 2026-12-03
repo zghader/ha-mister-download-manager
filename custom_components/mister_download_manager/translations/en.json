@@ -108,7 +108,8 @@
       "remove_selected": { "name": "Remove selected download" }
     },
     "select": {
-      "selected_download": { "name": "Selected download" }
+      "selected_download": { "name": "Selected download" },
+      "save_location": { "name": "Save location" }
     },
     "switch": {
       "queue": { "name": "Queue: {queue_name}" }
