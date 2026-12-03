@@ -1,4 +1,4 @@
-"""Select entity for choosing a single Mister Download Manager download."""
+"""Select entities for Mister Download Manager."""
 
 from __future__ import annotations
 
@@ -18,12 +18,19 @@ from .entity import MdmEntity
 from .sensor import _sorted_downloads, _truncate
 
 NONE_OPTION = "None"
+AUTO_CATEGORY_OPTION = "Automatic"
 _ID_PREFIX_RE = re.compile(r"^#(\d+)\b")
 
 SELECTED_DOWNLOAD_DESCRIPTION = SelectEntityDescription(
     key="selected_download",
     translation_key="selected_download",
     icon="mdi:cursor-default-click-outline",
+)
+
+SAVE_LOCATION_DESCRIPTION = SelectEntityDescription(
+    key="save_location",
+    translation_key="save_location",
+    icon="mdi:folder-download-outline",
 )
 
 
@@ -52,7 +59,12 @@ async def async_setup_entry(
 ) -> None:
     """Set up Mister Download Manager select entities from a config entry."""
     coordinator: MdmDataUpdateCoordinator = entry.runtime_data
-    async_add_entities([MdmSelectedDownloadSelect(coordinator, entry)])
+    async_add_entities(
+        [
+            MdmSelectedDownloadSelect(coordinator, entry),
+            MdmSaveLocationSelect(coordinator, entry),
+        ]
+    )
 
 
 class MdmSelectedDownloadSelect(MdmEntity, SelectEntity):
@@ -130,3 +142,87 @@ class MdmSelectedDownloadSelect(MdmEntity, SelectEntity):
             self.coordinator.set_selected_download(dl_id)
         except MdmApiError as err:
             raise HomeAssistantError(str(err)) from err
+
+
+class MdmSaveLocationSelect(MdmEntity, SelectEntity):
+    """Select entity tracking the preferred live MDM category (save location)."""
+
+    entity_description = SAVE_LOCATION_DESCRIPTION
+    _unrecorded_attributes = frozenset({"categories", "category_keys"})
+
+    def __init__(
+        self,
+        coordinator: MdmDataUpdateCoordinator,
+        entry: ConfigEntry,
+    ) -> None:
+        super().__init__(coordinator, entry, SAVE_LOCATION_DESCRIPTION.key)
+
+    def _category_entries(self) -> list[tuple[str, str]]:
+        """Return deduplicated (display_label, key) pairs in MDM's live order."""
+        if not self.coordinator.data:
+            return []
+        entries: list[tuple[str, str]] = []
+        seen_keys: set[str] = set()
+        seen_labels: set[str] = {AUTO_CATEGORY_OPTION}
+
+        for cat in self.coordinator.data.categories:
+            key = str(cat.get("key") or "").strip()
+            if not key or key in seen_keys:
+                continue
+            raw_label = str(cat.get("name") or key).strip()
+            if not raw_label:
+                continue
+            label = raw_label
+            if label in seen_labels:
+                label = f"{raw_label} ({key})"
+                if label in seen_labels:
+                    continue
+            seen_keys.add(key)
+            seen_labels.add(label)
+            entries.append((label, key))
+
+        return entries
+
+    @property
+    def options(self) -> list[str]:
+        """Return 'Automatic' plus all live MDM categories."""
+        return [AUTO_CATEGORY_OPTION, *(label for label, _ in self._category_entries())]
+
+    @property
+    def current_option(self) -> str:
+        """Return the selected category label, or 'Automatic' if unset/removed."""
+        selected_key = self.coordinator.selected_category_key
+        if not selected_key:
+            return AUTO_CATEGORY_OPTION
+        for label, key in self._category_entries():
+            if key == selected_key:
+                return label
+        self.coordinator.selected_category_key = ""
+        return AUTO_CATEGORY_OPTION
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Expose selected category key and live MDM category metadata."""
+        entries = self._category_entries()
+        _ = self.current_option  # Ensure stale keys reset cleanly before reporting
+        return {
+            "selected_key": self.coordinator.selected_category_key,
+            "category_keys": [key for _, key in entries],
+            "categories": [{"key": key, "name": label} for label, key in entries],
+        }
+
+    async def async_select_option(self, option: str) -> None:
+        """Select 'Automatic' or a live MDM save location (category)."""
+        if option == AUTO_CATEGORY_OPTION:
+            self.coordinator.selected_category_key = ""
+            self.async_write_ha_state()
+            return
+
+        label_to_key = {label: key for label, key in self._category_entries()}
+        if option not in label_to_key:
+            raise ServiceValidationError(
+                f"Save location '{option}' is not available."
+            )
+
+        self.coordinator.selected_category_key = label_to_key[option]
+        self.async_write_ha_state()

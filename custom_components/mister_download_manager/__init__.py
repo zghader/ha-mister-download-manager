@@ -10,6 +10,7 @@ from typing import Any
 
 import voluptuous as vol
 
+from homeassistant.components.file_upload import process_uploaded_file
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import Platform
 from homeassistant.core import (
@@ -86,6 +87,23 @@ def _read_torrent_file(file_path: str) -> bytes:
     return path.read_bytes()
 
 
+def _read_uploaded_torrent(hass: HomeAssistant, file_id: str) -> bytes:
+    """Validate and read a Home Assistant uploaded .torrent file inside the executor."""
+    try:
+        with process_uploaded_file(hass, file_id) as uploaded_path:
+            if not uploaded_path.is_file():
+                raise ServiceValidationError(
+                    "Uploaded torrent file was not found or expired. Please pick the file again."
+                )
+            if uploaded_path.stat().st_size > MAX_TORRENT_BYTES:
+                raise ServiceValidationError("Torrent file exceeds the 10 MB limit.")
+            return uploaded_path.read_bytes()
+    except ValueError as err:
+        raise ServiceValidationError(
+            "Uploaded torrent file was not found or expired. Please pick the file again."
+        ) from err
+
+
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register domain services."""
     _async_register_services(hass)
@@ -116,15 +134,20 @@ def _async_register_services(hass: HomeAssistant) -> None:
 
     async def handle_add_torrent(call: ServiceCall) -> ServiceResponse:
         entry, coordinator = _get_entry_and_coordinator(hass, call.data.get("entry_id"))
+        uploaded_file_id = str(call.data.get("uploaded_file_id") or "").strip()
         torrent_b64: str | None = call.data.get("torrent_base64")
         file_path: str | None = call.data.get("file_path")
 
-        if not torrent_b64 and not file_path:
+        if not uploaded_file_id and not torrent_b64 and not file_path:
             raise ServiceValidationError(
-                "Provide either 'torrent_base64' or 'file_path'."
+                "Provide 'uploaded_file_id', 'torrent_base64', or 'file_path'."
             )
 
-        if torrent_b64:
+        if uploaded_file_id:
+            raw_bytes = await hass.async_add_executor_job(
+                _read_uploaded_torrent, hass, uploaded_file_id
+            )
+        elif torrent_b64:
             compact_b64 = "".join(torrent_b64.split())
             if len(compact_b64) > _MAX_TORRENT_B64_CHARS:
                 raise ServiceValidationError("Torrent file exceeds the 10 MB limit.")
@@ -245,6 +268,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
         handle_add_torrent,
         schema=vol.Schema(
             {
+                vol.Optional("uploaded_file_id"): cv.string,
                 vol.Optional("torrent_base64"): cv.string,
                 vol.Optional("file_path"): cv.string,
                 vol.Optional("category", default=""): cv.string,

@@ -84,6 +84,7 @@ class MdmDataUpdateCoordinator(DataUpdateCoordinator[MdmSnapshot]):
         )
         self.low_disk_threshold_bytes = self.low_disk_threshold_gb * 1_000_000_000
         self.selected_download_id: int | None = None
+        self.selected_category_key: str = ""
         self._known_statuses: dict[int, str] = {}
         self._initialized = False
 
@@ -173,6 +174,14 @@ class MdmDataUpdateCoordinator(DataUpdateCoordinator[MdmSnapshot]):
             and self.selected_download_id not in current_statuses
         ):
             self.selected_download_id = None
+
+        live_category_keys = {
+            str(cat.get("key") or "").strip()
+            for cat in categories
+            if str(cat.get("key") or "").strip()
+        }
+        if self.selected_category_key and self.selected_category_key not in live_category_keys:
+            self.selected_category_key = ""
 
         target_seconds = (
             self.active_interval

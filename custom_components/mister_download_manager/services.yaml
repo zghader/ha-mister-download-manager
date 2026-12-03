@@ -40,8 +40,15 @@ add_download:
 
 add_torrent:
   name: Add torrent file
-  description: Add a .torrent file to Mister Download Manager (from base64 or an allowlisted file path).
+  description: Add a .torrent file to Mister Download Manager (uploaded directly from your device, base64, or an allowlisted file path).
   fields:
+    uploaded_file_id:
+      name: Torrent file
+      description: Pick a .torrent file directly from your phone or computer.
+      required: false
+      selector:
+        file:
+          accept: ".torrent,application/x-bittorrent,application/octet-stream"
     torrent_base64:
       name: Torrent (Base64)
       description: Base64-encoded contents of a .torrent file.
