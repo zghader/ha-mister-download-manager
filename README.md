@@ -9,10 +9,10 @@ A 100% native Home Assistant custom integration for **[Mister Download Manager](
   - **Sensors (14):** Status (ENUM: `downloading`, `queued`, `paused`, `error`, `idle`), Download speed, Free disk space, Active / Queued / Paused / Completed / Failed / Total downloads, Overall progress, Remaining data, ETA, Current download, Current download progress (all with decimal SI formatting and Recorder-safe `_unrecorded_attributes`).
   - **Binary Sensors (4):** Downloading, Has failed downloads, Low disk space, and diagnostic Connectivity (stays available when offline).
   - **Buttons (8):** Pause all, Resume all, Retry failed, Clear completed, Refresh (stays available when offline), plus scoped single-item Pause / Resume / Remove selected download buttons.
-  - **Select (1):** Selected download dropdown (`#<id> · <file> (<status>)`) for mobile-friendly single-item control.
+  - **Select (2):** Selected download dropdown (`#<id> · <file> (<status>)`) for mobile-friendly single-item control, and live **Save location** dropdown (`Automatic` + your MDM desktop Categories/folders).
   - **Switches (Dynamic):** One switch per MDM queue (e.g. `Main download queue`) to automate schedules or solar/battery guards.
 - **Services & Events:**
-  - Actions (all supporting optional response data): `add_download` (HTTP/HTTPS/FTP URLs, video URLs, magnet links, and bare 40-hex/32-base32 BitTorrent infohashes), `add_torrent`, `pause_download`, `resume_download`, `remove_download`, `set_queue`.
+  - Actions (all supporting optional response data): `add_download` (HTTP/HTTPS/FTP URLs, video URLs, magnet links, and bare 40-hex/32-base32 BitTorrent infohashes), `add_torrent` (native phone/browser `.torrent` file picker upload via `file_upload`, base64, or allowlisted file path), `pause_download`, `resume_download`, `remove_download`, `set_queue`.
   - Events: `mister_download_manager_download_completed` and `mister_download_manager_download_failed` for actionable mobile notifications.
 
 ---
