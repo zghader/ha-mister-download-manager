@@ -15,7 +15,7 @@ from homeassistant.config_entries import (
     OptionsFlow,
 )
 from homeassistant.core import callback
-from homeassistant.helpers.aiohttp_client import async_create_clientsession
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
     BooleanSelector,
     NumberSelector,
@@ -39,6 +39,7 @@ from .const import (
     CONF_DEVICE_ID,
     CONF_DEVICE_NAME,
     CONF_IDLE_INTERVAL,
+    CONF_LOW_DISK_THRESHOLD_GB,
     CONF_PAIR_CODE,
     CONF_TOKEN,
     CONF_URL,
@@ -46,6 +47,7 @@ from .const import (
     DEFAULT_ACTIVE_INTERVAL,
     DEFAULT_DEVICE_NAME,
     DEFAULT_IDLE_INTERVAL,
+    DEFAULT_LOW_DISK_THRESHOLD_GB,
     DEFAULT_URL,
     DEFAULT_VERIFY_SSL,
     DOMAIN,
@@ -102,12 +104,14 @@ class MdmConfigFlow(ConfigFlow, domain=DOMAIN):
         if not normalized_url:
             raise MdmConnectionError("URL is empty")
 
-        session = async_create_clientsession(self.hass, verify_ssl=verify_ssl)
+        session = async_get_clientsession(self.hass, verify_ssl=verify_ssl)
         client = MdmApiClient(session, normalized_url, token=token.strip() or None)
 
         device_id = ""
         if pair_code.strip():
-            pair_resp = await client.pair(pair_code.strip(), device_name.strip() or DEFAULT_DEVICE_NAME)
+            pair_resp = await client.pair(
+                pair_code.strip(), device_name.strip() or DEFAULT_DEVICE_NAME
+            )
             token = str(pair_resp["token"])
             device_id = str(pair_resp.get("id", ""))
         else:
@@ -121,30 +125,30 @@ class MdmConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Handle the initial configuration step."""
         errors: dict[str, str] = {}
-        placeholders: dict[str, str] = {}
 
         if user_input is not None:
             url = str(user_input.get(CONF_URL, "")).strip()
             pair_code = str(user_input.get(CONF_PAIR_CODE, "")).strip()
             token = str(user_input.get(CONF_TOKEN, "")).strip()
-            device_name = str(user_input.get(CONF_DEVICE_NAME, DEFAULT_DEVICE_NAME)).strip() or DEFAULT_DEVICE_NAME
+            device_name = (
+                str(user_input.get(CONF_DEVICE_NAME, DEFAULT_DEVICE_NAME)).strip()
+                or DEFAULT_DEVICE_NAME
+            )
             verify_ssl = bool(user_input.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL))
 
             if not pair_code and not token:
                 errors["base"] = "missing_credentials"
             else:
                 try:
-                    normalized_url, resolved_token, device_id = await self._async_validate_and_pair(
-                        url=url,
-                        pair_code=pair_code,
-                        token=token,
-                        device_name=device_name,
-                        verify_ssl=verify_ssl,
+                    normalized_url, resolved_token, device_id = (
+                        await self._async_validate_and_pair(
+                            url=url,
+                            pair_code=pair_code,
+                            token=token,
+                            device_name=device_name,
+                            verify_ssl=verify_ssl,
+                        )
                     )
-                except MdmPairingError as err:
-                    errors["base"] = _map_api_error(err)
-                    if err.tries_left is not None:
-                        placeholders["tries_left"] = str(err.tries_left)
                 except MdmApiError as err:
                     errors["base"] = _map_api_error(err)
                 except Exception:
@@ -165,6 +169,7 @@ class MdmConfigFlow(ConfigFlow, domain=DOMAIN):
                         options={
                             CONF_ACTIVE_INTERVAL: DEFAULT_ACTIVE_INTERVAL,
                             CONF_IDLE_INTERVAL: DEFAULT_IDLE_INTERVAL,
+                            CONF_LOW_DISK_THRESHOLD_GB: DEFAULT_LOW_DISK_THRESHOLD_GB,
                         },
                     )
 
@@ -194,7 +199,111 @@ class MdmConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="user",
             data_schema=schema,
             errors=errors,
-            description_placeholders=placeholders,
+        )
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Allow changing the MDM server URL, SSL setting, or credentials."""
+        reconfigure_entry = self._get_reconfigure_entry()
+        errors: dict[str, str] = {}
+
+        current_url = str(reconfigure_entry.data.get(CONF_URL, DEFAULT_URL))
+        current_token = str(reconfigure_entry.data.get(CONF_TOKEN, ""))
+        current_device_name = str(
+            reconfigure_entry.data.get(CONF_DEVICE_NAME, DEFAULT_DEVICE_NAME)
+        )
+        current_verify_ssl = bool(
+            reconfigure_entry.options.get(
+                CONF_VERIFY_SSL,
+                reconfigure_entry.data.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL),
+            )
+        )
+
+        if user_input is not None:
+            url = str(user_input.get(CONF_URL, "")).strip()
+            pair_code = str(user_input.get(CONF_PAIR_CODE, "")).strip()
+            entered_token = str(user_input.get(CONF_TOKEN, "")).strip()
+            device_name = (
+                str(user_input.get(CONF_DEVICE_NAME, current_device_name)).strip()
+                or DEFAULT_DEVICE_NAME
+            )
+            verify_ssl = bool(user_input.get(CONF_VERIFY_SSL, current_verify_ssl))
+            effective_token = entered_token or current_token
+
+            if not pair_code and not effective_token:
+                errors["base"] = "missing_credentials"
+            else:
+                try:
+                    normalized_url, resolved_token, device_id = (
+                        await self._async_validate_and_pair(
+                            url=url,
+                            pair_code=pair_code,
+                            token="" if pair_code else effective_token,
+                            device_name=device_name,
+                            verify_ssl=verify_ssl,
+                        )
+                    )
+                except MdmApiError as err:
+                    errors["base"] = _map_api_error(err)
+                except Exception:
+                    _LOGGER.exception("Unexpected error reconfiguring Mister Download Manager")
+                    errors["base"] = "unknown"
+                else:
+                    new_unique_id = normalized_url.lower()
+                    for existing in self._async_current_entries():
+                        if (
+                            existing.entry_id != reconfigure_entry.entry_id
+                            and existing.unique_id == new_unique_id
+                        ):
+                            return self.async_abort(reason="already_configured")
+
+                    updated_options = dict(reconfigure_entry.options)
+                    if CONF_VERIFY_SSL in updated_options:
+                        updated_options[CONF_VERIFY_SSL] = verify_ssl
+
+                    return self.async_update_reload_and_abort(
+                        reconfigure_entry,
+                        unique_id=new_unique_id,
+                        title=_build_title(normalized_url),
+                        data_updates={
+                            CONF_URL: normalized_url,
+                            CONF_TOKEN: resolved_token,
+                            CONF_DEVICE_NAME: device_name,
+                            CONF_DEVICE_ID: device_id
+                            or reconfigure_entry.data.get(CONF_DEVICE_ID, ""),
+                            CONF_VERIFY_SSL: verify_ssl,
+                        },
+                        options=updated_options,
+                    )
+
+        defaults = user_input or {}
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_URL, default=defaults.get(CONF_URL, current_url)): TextSelector(
+                    TextSelectorConfig(type=TextSelectorType.URL)
+                ),
+                vol.Optional(CONF_PAIR_CODE, default=defaults.get(CONF_PAIR_CODE, "")): TextSelector(
+                    TextSelectorConfig(type=TextSelectorType.TEXT)
+                ),
+                vol.Optional(CONF_TOKEN, default=defaults.get(CONF_TOKEN, "")): TextSelector(
+                    TextSelectorConfig(type=TextSelectorType.PASSWORD)
+                ),
+                vol.Optional(
+                    CONF_DEVICE_NAME,
+                    default=defaults.get(CONF_DEVICE_NAME, current_device_name),
+                ): TextSelector(TextSelectorConfig(type=TextSelectorType.TEXT)),
+                vol.Optional(
+                    CONF_VERIFY_SSL,
+                    default=defaults.get(CONF_VERIFY_SSL, current_verify_ssl),
+                ): BooleanSelector(),
+            }
+        )
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={"url": current_url},
         )
 
     async def async_step_reauth(
@@ -217,17 +326,23 @@ class MdmConfigFlow(ConfigFlow, domain=DOMAIN):
                 errors["base"] = "missing_credentials"
             else:
                 try:
-                    normalized_url, resolved_token, device_id = await self._async_validate_and_pair(
-                        url=reauth_entry.data[CONF_URL],
-                        pair_code=pair_code,
-                        token=token,
-                        device_name=reauth_entry.data.get(CONF_DEVICE_NAME, DEFAULT_DEVICE_NAME),
-                        verify_ssl=bool(
-                            reauth_entry.options.get(
-                                CONF_VERIFY_SSL,
-                                reauth_entry.data.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL),
-                            )
-                        ),
+                    normalized_url, resolved_token, device_id = (
+                        await self._async_validate_and_pair(
+                            url=reauth_entry.data[CONF_URL],
+                            pair_code=pair_code,
+                            token=token,
+                            device_name=reauth_entry.data.get(
+                                CONF_DEVICE_NAME, DEFAULT_DEVICE_NAME
+                            ),
+                            verify_ssl=bool(
+                                reauth_entry.options.get(
+                                    CONF_VERIFY_SSL,
+                                    reauth_entry.data.get(
+                                        CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL
+                                    ),
+                                )
+                            ),
+                        )
                     )
                 except MdmApiError as err:
                     errors["base"] = _map_api_error(err)
@@ -240,7 +355,8 @@ class MdmConfigFlow(ConfigFlow, domain=DOMAIN):
                         data_updates={
                             CONF_URL: normalized_url,
                             CONF_TOKEN: resolved_token,
-                            CONF_DEVICE_ID: device_id or reauth_entry.data.get(CONF_DEVICE_ID, ""),
+                            CONF_DEVICE_ID: device_id
+                            or reauth_entry.data.get(CONF_DEVICE_ID, ""),
                         },
                     )
 
@@ -274,26 +390,49 @@ class MdmOptionsFlow(OptionsFlow):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Manage polling and SSL options."""
-        if user_input is not None:
-            return self.async_create_entry(
-                title="",
-                data={
-                    CONF_ACTIVE_INTERVAL: int(user_input[CONF_ACTIVE_INTERVAL]),
-                    CONF_IDLE_INTERVAL: int(user_input[CONF_IDLE_INTERVAL]),
-                    CONF_VERIFY_SSL: bool(user_input[CONF_VERIFY_SSL]),
-                },
-            )
+        """Manage polling, low-disk alert threshold, and SSL options."""
+        errors: dict[str, str] = {}
 
-        current_active = self.config_entry.options.get(
-            CONF_ACTIVE_INTERVAL, DEFAULT_ACTIVE_INTERVAL
+        if user_input is not None:
+            active_interval = int(user_input[CONF_ACTIVE_INTERVAL])
+            idle_interval = int(user_input[CONF_IDLE_INTERVAL])
+            low_disk_threshold_gb = int(user_input[CONF_LOW_DISK_THRESHOLD_GB])
+            verify_ssl = bool(user_input[CONF_VERIFY_SSL])
+
+            if active_interval > idle_interval:
+                errors["base"] = "invalid_intervals"
+            else:
+                return self.async_create_entry(
+                    title="",
+                    data={
+                        CONF_ACTIVE_INTERVAL: active_interval,
+                        CONF_IDLE_INTERVAL: idle_interval,
+                        CONF_LOW_DISK_THRESHOLD_GB: low_disk_threshold_gb,
+                        CONF_VERIFY_SSL: verify_ssl,
+                    },
+                )
+
+        defaults = user_input or {}
+        current_active = defaults.get(
+            CONF_ACTIVE_INTERVAL,
+            self.config_entry.options.get(CONF_ACTIVE_INTERVAL, DEFAULT_ACTIVE_INTERVAL),
         )
-        current_idle = self.config_entry.options.get(
-            CONF_IDLE_INTERVAL, DEFAULT_IDLE_INTERVAL
+        current_idle = defaults.get(
+            CONF_IDLE_INTERVAL,
+            self.config_entry.options.get(CONF_IDLE_INTERVAL, DEFAULT_IDLE_INTERVAL),
         )
-        current_ssl = self.config_entry.options.get(
+        current_low_disk = defaults.get(
+            CONF_LOW_DISK_THRESHOLD_GB,
+            self.config_entry.options.get(
+                CONF_LOW_DISK_THRESHOLD_GB, DEFAULT_LOW_DISK_THRESHOLD_GB
+            ),
+        )
+        current_ssl = defaults.get(
             CONF_VERIFY_SSL,
-            self.config_entry.data.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL),
+            self.config_entry.options.get(
+                CONF_VERIFY_SSL,
+                self.config_entry.data.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL),
+            ),
         )
 
         schema = vol.Schema(
@@ -316,7 +455,18 @@ class MdmOptionsFlow(OptionsFlow):
                         mode=NumberSelectorMode.BOX,
                     )
                 ),
+                vol.Required(
+                    CONF_LOW_DISK_THRESHOLD_GB, default=current_low_disk
+                ): NumberSelector(
+                    NumberSelectorConfig(
+                        min=1,
+                        max=500,
+                        step=1,
+                        unit_of_measurement="GB",
+                        mode=NumberSelectorMode.BOX,
+                    )
+                ),
                 vol.Required(CONF_VERIFY_SSL, default=current_ssl): BooleanSelector(),
             }
         )
-        return self.async_show_form(step_id="init", data_schema=schema)
+        return self.async_show_form(step_id="init", data_schema=schema, errors=errors)

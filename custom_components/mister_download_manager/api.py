@@ -4,12 +4,17 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from typing import Any
 from urllib.parse import urlencode
 
 import aiohttp
 
 from .const import MAX_TORRENT_BYTES, REQUEST_TIMEOUT_SECONDS
+
+_HEX_INFOHASH_RE = re.compile(r"^[0-9a-fA-F]{40}$")
+_BASE32_INFOHASH_RE = re.compile(r"^[A-Za-z2-7]{32}$")
+_NEWLINE_RE = re.compile(r"[\r\n]+")
 
 
 class MdmApiError(Exception):
@@ -63,6 +68,18 @@ def normalize_base_url(url: str) -> str:
     return cleaned
 
 
+def normalize_download_url(url: str) -> str:
+    """Normalize a download URL, magnet link, or bare BitTorrent infohash."""
+    cleaned = _NEWLINE_RE.sub("", url).strip()
+    if not cleaned:
+        return ""
+    if _HEX_INFOHASH_RE.fullmatch(cleaned):
+        return f"magnet:?xt=urn:btih:{cleaned.lower()}"
+    if _BASE32_INFOHASH_RE.fullmatch(cleaned):
+        return f"magnet:?xt=urn:btih:{cleaned.upper()}"
+    return cleaned
+
+
 class MdmApiClient:
     """Client for Mister Download Manager's native Remote Control HTTPS API."""
 
@@ -90,7 +107,9 @@ class MdmApiClient:
         """Update the bearer token."""
         self._token = token
 
-    def _headers(self, extra: dict[str, str] | None = None, *, auth: bool = True) -> dict[str, str]:
+    def _headers(
+        self, extra: dict[str, str] | None = None, *, auth: bool = True
+    ) -> dict[str, str]:
         headers: dict[str, str] = {"Accept": "application/json"}
         if auth and self._token:
             headers["Authorization"] = f"Bearer {self._token}"
@@ -178,14 +197,14 @@ class MdmApiClient:
                         body=payload,
                     )
 
-                if resp.status >= 400 or (payload is not None and "error" in payload):
+                if resp.status >= 400 or (payload is not None and bool(payload.get("error"))):
                     code = (payload or {}).get("code")
                     msg = (payload or {}).get("error") or text or f"HTTP {resp.status}"
                     raise MdmApiError(msg, code=code, status=resp.status, body=payload)
 
                 return payload if payload is not None else {}
 
-        except (MdmApiError, MdmAuthError, MdmConnectionError, MdmPairingError):
+        except MdmApiError:
             raise
         except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as err:
             raise MdmConnectionError(f"Unable to reach MDM at {self._base_url}: {err}") from err
@@ -217,8 +236,8 @@ class MdmApiClient:
         queue: str = "",
         start: bool = True,
     ) -> dict[str, Any]:
-        """Add an HTTP(S)/FTP URL, video page URL, or magnet link."""
-        cleaned_url = url.strip()
+        """Add an HTTP(S)/FTP URL, video page URL, magnet link, or bare infohash."""
+        cleaned_url = normalize_download_url(url)
         if not cleaned_url:
             raise MdmApiError("Download URL cannot be empty", code="bad-address")
         payload: dict[str, Any] = {

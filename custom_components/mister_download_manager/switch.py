@@ -7,12 +7,12 @@ from typing import Any
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN
+from .api import MdmApiError
 from .coordinator import MdmDataUpdateCoordinator
+from .entity import MdmEntity
 
 
 async def async_setup_entry(
@@ -41,11 +41,12 @@ async def async_setup_entry(
     entry.async_on_unload(coordinator.async_add_listener(_async_discover_queues))
 
 
-class MdmQueueSwitch(CoordinatorEntity[MdmDataUpdateCoordinator], SwitchEntity):
+class MdmQueueSwitch(MdmEntity, SwitchEntity):
     """Switch representing an MDM download queue (start/stop)."""
 
-    _attr_has_entity_name = True
     _attr_icon = "mdi:playlist-play"
+    _attr_translation_key = "queue"
+    _unrecorded_attributes = frozenset({"download_ids"})
 
     def __init__(
         self,
@@ -53,18 +54,10 @@ class MdmQueueSwitch(CoordinatorEntity[MdmDataUpdateCoordinator], SwitchEntity):
         entry: ConfigEntry,
         queue_name: str,
     ) -> None:
-        super().__init__(coordinator)
-        self._queue_name = queue_name
         slug = queue_name.lower().replace(" ", "_")
-        self._attr_unique_id = f"{entry.entry_id}_queue_{slug}"
-        self._attr_name = f"Queue: {queue_name}"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, entry.entry_id)},
-            name=entry.title,
-            manufacturer="Mister Download Manager",
-            model="MDM Remote Control",
-            configuration_url=coordinator.client.base_url,
-        )
+        super().__init__(coordinator, entry, f"queue_{slug}")
+        self._queue_name = queue_name
+        self._attr_translation_placeholders = {"queue_name": queue_name}
 
     def _get_queue(self) -> dict[str, Any] | None:
         if not self.coordinator.data:
@@ -102,10 +95,16 @@ class MdmQueueSwitch(CoordinatorEntity[MdmDataUpdateCoordinator], SwitchEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Start the MDM queue."""
-        await self.coordinator.client.set_queue(self._queue_name, True)
-        await self.coordinator.async_request_refresh()
+        try:
+            await self.coordinator.client.set_queue(self._queue_name, True)
+            await self.coordinator.async_request_refresh()
+        except MdmApiError as err:
+            raise HomeAssistantError(str(err)) from err
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Stop the MDM queue."""
-        await self.coordinator.client.set_queue(self._queue_name, False)
-        await self.coordinator.async_request_refresh()
+        try:
+            await self.coordinator.client.set_queue(self._queue_name, False)
+            await self.coordinator.async_request_refresh()
+        except MdmApiError as err:
+            raise HomeAssistantError(str(err)) from err

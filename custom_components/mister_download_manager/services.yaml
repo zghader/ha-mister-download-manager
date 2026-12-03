@@ -1,10 +1,10 @@
 add_download:
   name: Add download
-  description: Add an HTTP/HTTPS/FTP URL, video page URL, or magnet link to Mister Download Manager.
+  description: Add an HTTP/HTTPS/FTP URL, video page URL, magnet link, or bare BitTorrent infohash to Mister Download Manager.
   fields:
     url:
       name: URL or magnet link
-      description: The download URL or magnet:? URI to add.
+      description: The download URL, magnet:? URI, or bare 40-char hex / 32-char base32 BitTorrent infohash to add.
       required: true
       example: "https://example.com/file.iso"
       selector:
@@ -20,7 +20,7 @@ add_download:
       name: Queue
       description: Optional MDM queue name (only used when start is false).
       required: false
-      example: "Main queue"
+      example: "Main download queue"
       selector:
         text:
     start:
@@ -31,11 +31,12 @@ add_download:
       selector:
         boolean:
     entry_id:
-      name: Server entry ID
-      description: Optional config entry ID if you have multiple MDM servers.
+      name: MDM server
+      description: Optional server instance if you have multiple MDM servers configured.
       required: false
       selector:
-        text:
+        config_entry:
+          integration: mister_download_manager
 
 add_torrent:
   name: Add torrent file
@@ -74,11 +75,12 @@ add_torrent:
       selector:
         boolean:
     entry_id:
-      name: Server entry ID
-      description: Optional config entry ID if you have multiple MDM servers.
+      name: MDM server
+      description: Optional server instance if you have multiple MDM servers configured.
       required: false
       selector:
-        text:
+        config_entry:
+          integration: mister_download_manager
 
 pause_download:
   name: Pause download(s)
@@ -92,29 +94,31 @@ pause_download:
       selector:
         object:
     entry_id:
-      name: Server entry ID
-      description: Optional config entry ID if you have multiple MDM servers.
+      name: MDM server
+      description: Optional server instance if you have multiple MDM servers configured.
       required: false
       selector:
-        text:
+        config_entry:
+          integration: mister_download_manager
 
 resume_download:
   name: Resume download(s)
-  description: Start or resume specific downloads by ID, or leave IDs empty to resume all paused/queued downloads.
+  description: Start or resume specific downloads by ID (including retrying failed IDs), or leave IDs empty to resume all paused and queued downloads.
   fields:
     ids:
       name: Download IDs
-      description: List of numeric MDM download IDs (leave empty to resume all stopped/queued).
+      description: List of numeric MDM download IDs (leave empty to resume all paused and queued downloads).
       required: false
       example: [12]
       selector:
         object:
     entry_id:
-      name: Server entry ID
-      description: Optional config entry ID if you have multiple MDM servers.
+      name: MDM server
+      description: Optional server instance if you have multiple MDM servers configured.
       required: false
       selector:
-        text:
+        config_entry:
+          integration: mister_download_manager
 
 remove_download:
   name: Remove download(s)
@@ -135,11 +139,12 @@ remove_download:
       selector:
         boolean:
     entry_id:
-      name: Server entry ID
-      description: Optional config entry ID if you have multiple MDM servers.
+      name: MDM server
+      description: Optional server instance if you have multiple MDM servers configured.
       required: false
       selector:
-        text:
+        config_entry:
+          integration: mister_download_manager
 
 set_queue:
   name: Start or stop queue
@@ -147,9 +152,9 @@ set_queue:
   fields:
     name:
       name: Queue name
-      description: Name of the MDM queue (e.g. "Main queue").
+      description: Name of the MDM queue (e.g. "Main download queue").
       required: true
-      example: "Main queue"
+      example: "Main download queue"
       selector:
         text:
     start:
@@ -159,8 +164,9 @@ set_queue:
       selector:
         boolean:
     entry_id:
-      name: Server entry ID
-      description: Optional config entry ID if you have multiple MDM servers.
+      name: MDM server
+      description: Optional server instance if you have multiple MDM servers configured.
       required: false
       selector:
-        text:
+        config_entry:
+          integration: mister_download_manager

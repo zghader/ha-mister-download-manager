@@ -9,12 +9,12 @@ from typing import Any
 from homeassistant.components.button import ButtonEntity, ButtonEntityDescription
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN
+from .api import MdmApiError
 from .coordinator import MdmDataUpdateCoordinator
+from .entity import MdmEntity
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -22,22 +22,58 @@ class MdmButtonDescription(ButtonEntityDescription):
     """Describes an MDM button entity."""
 
     press_fn: Callable[[MdmDataUpdateCoordinator], Awaitable[Any]]
+    always_available: bool = False
 
 
 BUTTON_DESCRIPTIONS: tuple[MdmButtonDescription, ...] = (
     MdmButtonDescription(
         key="pause_all",
         translation_key="pause_all",
-        name="Pause all downloads",
         icon="mdi:pause-circle",
         press_fn=lambda coord: coord.async_pause_all(),
     ),
     MdmButtonDescription(
         key="resume_all",
         translation_key="resume_all",
-        name="Resume all downloads",
         icon="mdi:play-circle",
         press_fn=lambda coord: coord.async_resume_all(),
+    ),
+    MdmButtonDescription(
+        key="retry_failed",
+        translation_key="retry_failed",
+        icon="mdi:reload-alert",
+        press_fn=lambda coord: coord.async_retry_failed(),
+    ),
+    MdmButtonDescription(
+        key="clear_completed",
+        translation_key="clear_completed",
+        icon="mdi:broom",
+        press_fn=lambda coord: coord.async_clear_completed(),
+    ),
+    MdmButtonDescription(
+        key="refresh",
+        translation_key="refresh",
+        icon="mdi:refresh",
+        always_available=True,
+        press_fn=lambda coord: coord.async_refresh(),
+    ),
+    MdmButtonDescription(
+        key="pause_selected",
+        translation_key="pause_selected",
+        icon="mdi:pause",
+        press_fn=lambda coord: coord.async_pause_selected(),
+    ),
+    MdmButtonDescription(
+        key="resume_selected",
+        translation_key="resume_selected",
+        icon="mdi:play",
+        press_fn=lambda coord: coord.async_resume_selected(),
+    ),
+    MdmButtonDescription(
+        key="remove_selected",
+        translation_key="remove_selected",
+        icon="mdi:playlist-remove",
+        press_fn=lambda coord: coord.async_remove_selected(),
     ),
 )
 
@@ -55,11 +91,10 @@ async def async_setup_entry(
     )
 
 
-class MdmButtonEntity(CoordinatorEntity[MdmDataUpdateCoordinator], ButtonEntity):
+class MdmButtonEntity(MdmEntity, ButtonEntity):
     """Representation of a Mister Download Manager action button."""
 
     entity_description: MdmButtonDescription
-    _attr_has_entity_name = True
 
     def __init__(
         self,
@@ -67,17 +102,19 @@ class MdmButtonEntity(CoordinatorEntity[MdmDataUpdateCoordinator], ButtonEntity)
         entry: ConfigEntry,
         description: MdmButtonDescription,
     ) -> None:
-        super().__init__(coordinator)
+        super().__init__(coordinator, entry, description.key)
         self.entity_description = description
-        self._attr_unique_id = f"{entry.entry_id}_{description.key}"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, entry.entry_id)},
-            name=entry.title,
-            manufacturer="Mister Download Manager",
-            model="MDM Remote Control",
-            configuration_url=coordinator.client.base_url,
-        )
+
+    @property
+    def available(self) -> bool:
+        """Return availability (refresh stays available even when MDM is unreachable)."""
+        if self.entity_description.always_available:
+            return True
+        return super().available
 
     async def async_press(self) -> None:
         """Handle the button press."""
-        await self.entity_description.press_fn(self.coordinator)
+        try:
+            await self.entity_description.press_fn(self.coordinator)
+        except MdmApiError as err:
+            raise HomeAssistantError(str(err)) from err

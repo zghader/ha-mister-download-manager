@@ -12,6 +12,17 @@
           "verify_ssl": "Verify SSL certificate (keep off for MDM's self-signed cert)"
         }
       },
+      "reconfigure": {
+        "title": "Reconfigure Mister Download Manager",
+        "description": "Update the MDM server URL, SSL verification, or credentials for {url}. Leave Pairing Code and Bearer Token blank to keep the existing token.",
+        "data": {
+          "url": "MDM Remote Control URL",
+          "pair_code": "8-digit Pairing Code (optional)",
+          "token": "Bearer Token (optional)",
+          "device_name": "Device name shown in MDM",
+          "verify_ssl": "Verify SSL certificate (keep off for MDM's self-signed cert)"
+        }
+      },
       "reauth_confirm": {
         "title": "Re-pair with Mister Download Manager",
         "description": "The stored token for {url} was rejected or unpaired in MDM. Enter a fresh 8-digit pairing code (from `misterdownloadmanager-cli pair`) or a valid Bearer token.",
@@ -34,7 +45,8 @@
     },
     "abort": {
       "already_configured": "This Mister Download Manager server is already configured.",
-      "reauth_successful": "Re-paired with Mister Download Manager successfully."
+      "reauth_successful": "Re-paired with Mister Download Manager successfully.",
+      "reconfigure_successful": "Reconfigured Mister Download Manager successfully."
     }
   },
   "options": {
@@ -44,24 +56,62 @@
         "data": {
           "active_interval": "Refresh interval while downloading (seconds)",
           "idle_interval": "Refresh interval when idle (seconds)",
+          "low_disk_threshold_gb": "Low disk space alert threshold (GB)",
           "verify_ssl": "Verify SSL certificate"
         }
       }
+    },
+    "error": {
+      "invalid_intervals": "Active refresh interval must be less than or equal to the idle refresh interval."
     }
   },
   "entity": {
     "sensor": {
+      "status": {
+        "name": "Status",
+        "state": {
+          "downloading": "Downloading",
+          "queued": "Queued",
+          "paused": "Paused",
+          "error": "Error",
+          "idle": "Idle"
+        }
+      },
       "download_speed": { "name": "Download speed" },
       "active_downloads": { "name": "Active downloads" },
       "queued_downloads": { "name": "Queued downloads" },
       "stopped_downloads": { "name": "Paused downloads" },
       "completed_downloads": { "name": "Completed downloads" },
       "error_downloads": { "name": "Failed downloads" },
+      "total_downloads": { "name": "Total downloads" },
+      "overall_progress": { "name": "Overall progress" },
+      "remaining_data": { "name": "Remaining data" },
+      "eta": { "name": "ETA" },
+      "current_download": { "name": "Current download" },
+      "current_download_progress": { "name": "Current download progress" },
       "free_space": { "name": "Free disk space" }
+    },
+    "binary_sensor": {
+      "downloading": { "name": "Downloading" },
+      "has_failed_downloads": { "name": "Has failed downloads" },
+      "low_disk_space": { "name": "Low disk space" },
+      "connectivity": { "name": "Connectivity" }
     },
     "button": {
       "pause_all": { "name": "Pause all downloads" },
-      "resume_all": { "name": "Resume all downloads" }
+      "resume_all": { "name": "Resume all downloads" },
+      "retry_failed": { "name": "Retry failed downloads" },
+      "clear_completed": { "name": "Clear completed downloads" },
+      "refresh": { "name": "Refresh downloads" },
+      "pause_selected": { "name": "Pause selected download" },
+      "resume_selected": { "name": "Resume selected download" },
+      "remove_selected": { "name": "Remove selected download" }
+    },
+    "select": {
+      "selected_download": { "name": "Selected download" }
+    },
+    "switch": {
+      "queue": { "name": "Queue: {queue_name}" }
     }
   }
 }
